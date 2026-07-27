@@ -30,7 +30,7 @@ CODESIGN_ID  := $(shell security find-identity -p codesigning 2>/dev/null \
 
 DMG := $(DIST_DIR)/$(APP_NAME)-$(VERSION).dmg
 
-.PHONY: all build bundle sign run stop logs version dmg clean reset-tcc
+.PHONY: all build bundle sign run stop logs version dmg preflight release clean reset-tcc
 
 all: sign
 
@@ -70,6 +70,57 @@ dmg: sign
 	@echo "dmg → $(DMG)"
 	@codesign --verify --verbose=1 "$(APP_DIR)" 2>&1 | sed 's/^/  /'
 	@shasum -a 256 "$(DMG)"
+
+# Repository-state checks. Run before building so a bad release fails in a
+# second rather than after a full universal build.
+preflight:
+	@set -e; \
+	echo "── preflight ──────────────────────────────────────────"; \
+	if [ "$(CODESIGN_ID)" = "-" ]; then \
+	  echo "  FAIL  ad-hoc signature."; \
+	  echo "        An ad-hoc identity changes on every build, so everyone who"; \
+	  echo "        installs the update would have to grant Accessibility again."; \
+	  echo "        Create the '$(DEV_IDENTITY)' certificate — see README.md."; \
+	  exit 1; \
+	fi; \
+	echo "  ok    signing identity: $(CODESIGN_ID)"; \
+	if ! git describe --exact-match --tags HEAD >/dev/null 2>&1; then \
+	  echo "  FAIL  HEAD is not tagged — the build would ship as version $(VERSION)."; \
+	  echo "        git tag -a vX.Y.Z -m 'vX.Y.Z'"; \
+	  exit 1; \
+	fi; \
+	echo "  ok    HEAD is tagged v$(VERSION)"; \
+	if ! git diff --quiet HEAD --; then \
+	  echo "  FAIL  uncommitted changes — the release would not match any commit."; \
+	  exit 1; \
+	fi; \
+	echo "  ok    working tree clean"
+
+# Everything that has to be true before a disk image goes to other people.
+release: preflight dmg
+	@set -e; \
+	echo "── release checks ─────────────────────────────────────"; \
+	if ! codesign -d -r- "$(APP_DIR)" 2>&1 | grep -q 'certificate leaf'; then \
+	  echo "  FAIL  designated requirement does not pin a certificate."; \
+	  codesign -d -r- "$(APP_DIR)" 2>&1 | grep designated; \
+	  exit 1; \
+	fi; \
+	echo "  ok    designated requirement pins the certificate leaf"; \
+	ARCHS="$$(lipo -archs '$(CONTENTS)/MacOS/$(APP_NAME)')"; \
+	case "$$ARCHS" in *arm64*) ;; *) echo "  FAIL  no arm64 slice"; exit 1;; esac; \
+	case "$$ARCHS" in *x86_64*) ;; *) echo "  FAIL  no x86_64 slice"; exit 1;; esac; \
+	echo "  ok    universal ($$ARCHS)"; \
+	STAMPED="$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' '$(CONTENTS)/Info.plist')"; \
+	if [ "$$STAMPED" != "$(VERSION)" ]; then \
+	  echo "  FAIL  bundle says $$STAMPED but the tag says $(VERSION)"; exit 1; \
+	fi; \
+	echo "  ok    bundle version matches the tag ($$STAMPED)"; \
+	echo "───────────────────────────────────────────────────────"; \
+	echo; \
+	echo "  $(DMG)"; \
+	shasum -a 256 "$(DMG)" | awk '{print "  sha256  " $$1}'; \
+	echo; \
+	echo "  Next: gh release create v$(VERSION) $(DMG) --notes-file ..."
 
 run: stop sign
 	open "$(APP_DIR)"

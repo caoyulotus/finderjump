@@ -9,12 +9,85 @@ through to whatever would normally receive it.
 
 ---
 
+## Install
+
+Download `FinderJump-<version>.dmg` from the
+[latest release](https://github.com/syncrodazt/finderjump/releases/latest),
+open it, and drag **FinderJump** to Applications.
+
+**The first launch will be blocked.** FinderJump is signed, but not with an
+Apple-issued certificate — see [Why macOS blocks the first
+launch](#why-macos-blocks-the-first-launch) for what that means and how to check
+the app yourself. Two ways past it:
+
+**From System Settings** (no terminal)
+
+1. Open FinderJump from Applications. macOS refuses and offers to move it to the
+   Trash — choose **Done**, not Move to Trash.
+2. Go to **System Settings → Privacy & Security** and scroll down. There is a
+   line saying FinderJump was blocked, with an **Open Anyway** button.
+3. Click it and authenticate. FinderJump opens and the icon appears in the menu
+   bar.
+
+On macOS 15 and later the old Control-click → Open shortcut no longer works;
+Open Anyway is the only route through the interface.
+
+**From the terminal** (one command)
+
+```bash
+xattr -dr com.apple.quarantine /Applications/FinderJump.app
+```
+
+Then open it normally. This strips the "downloaded from the internet" marker,
+which is the only thing standing in the way — the signature itself stays intact.
+
+After that, follow the setup guide that appears on first launch to grant the two
+[permissions](#permissions).
+
 ## Requirements
 
 - macOS 14.0 or later
-- Xcode command line tools (Swift 5.9+)
+- Apple silicon or Intel (the binary is universal)
+- To build from source: Xcode command line tools (Swift 5.9+)
 - Not sandboxed. FinderJump needs Accessibility and Apple Events, which the App
   Sandbox forbids. There are deliberately no entitlements in this project.
+
+## Why macOS blocks the first launch
+
+FinderJump is **not notarized**, because notarization requires a paid Apple
+Developer Program membership that this project does not have. macOS quarantines
+anything downloaded from the internet and refuses to open quarantined software
+that Apple has not seen, which is what produces the warning.
+
+This is worth taking seriously rather than clicking through: FinderJump asks for
+Accessibility access, which lets it read any window and synthesise keystrokes.
+That is a lot of trust to hand to a binary from a stranger. So:
+
+- **The source is all here**, and it is small — around 1,500 lines of Swift with
+  no third-party dependencies. `Sources/FinderJump/` is worth ten minutes.
+- **You can build it yourself** with `make run` and never download a binary at
+  all. Locally built apps are not quarantined, so nothing blocks them.
+- **Every release lists a SHA-256.** Check the file you downloaded against it:
+
+  ```bash
+  shasum -a 256 ~/Downloads/FinderJump-0.1.0.dmg
+  ```
+
+- **You can inspect the signature** before trusting it:
+
+  ```bash
+  codesign -dv --verbose=4 /Applications/FinderJump.app
+  codesign -d -r- /Applications/FinderJump.app
+  ```
+
+  The designated requirement should name `com.trakw.finderjump` and pin a
+  certificate leaf hash. Every release is signed with that same certificate, so
+  the hash should not change between versions — if it ever does, something is
+  wrong and you should ask before installing.
+
+Because that certificate is stable, macOS treats each update as the same app:
+the Accessibility grant carries over instead of having to be given again on
+every release.
 
 ## Build and run
 
@@ -34,8 +107,16 @@ Dock icon and no main window.
 | `make run` | Sign, then launch (kills any running copy first) |
 | `make logs` | Live tail of the app's os_log output |
 | `make stop` | Quit the running app |
+| `make version` | Print the version the next build would carry |
+| `make dmg` | Build `dist/FinderJump-<version>.dmg` and print its SHA-256 |
+| `make release` | `make dmg` plus every check a public build has to pass |
 | `make clean` | Remove `.build/` |
 | `make reset-tcc` | Wipe FinderJump's Accessibility and Apple Events grants |
+
+The version comes from the latest git tag (`v1.2.3` → `1.2.3`) and is stamped
+into the bundle's `Info.plist` at build time; the copy in `Resources/` holds a
+`0.0.0` placeholder. An untagged build reports `0.0.0-dev`, which makes a stray
+build obvious at a glance.
 
 FinderJump has no UI feedback beyond the menu bar. To watch what it is doing:
 
@@ -140,6 +221,47 @@ Runs `tccutil reset Accessibility com.trakw.finderjump` and
 identities, or when the permission state stops making sense.
 
 ---
+
+## Cutting a release
+
+```bash
+git tag -a v0.2.0 -m "v0.2.0"
+make release
+gh release create v0.2.0 dist/FinderJump-0.2.0.dmg --notes-file <notes>
+git push origin v0.2.0
+```
+
+`make release` refuses to produce a disk image unless all of this holds:
+
+| Check | Why it is fatal |
+| --- | --- |
+| Signed with `FinderJump Dev`, not ad-hoc | An ad-hoc identity changes every build, so every user would have to grant Accessibility again on every update |
+| Designated requirement pins a certificate leaf | Same reason, verified against the built bundle rather than assumed |
+| HEAD is tagged | Otherwise the build ships as `0.0.0-dev` |
+| Working tree clean | A release should correspond to a commit that exists |
+| Universal (arm64 + x86_64) | A silently arm64-only build would simply not run for Intel users |
+| Bundle version equals the tag | Catches a stale or failed `PlistBuddy` stamp |
+
+Put the printed SHA-256 in the release notes, and update the Homebrew cask with
+the same value.
+
+### Back up the signing certificate
+
+Every release must be signed with the same certificate, or existing users lose
+their Accessibility grant. Losing that private key means every installed copy is
+treated as a different app from the next update onwards.
+
+Export it once and keep it somewhere durable — a password manager, and as a
+GitHub Actions secret when the release workflow lands:
+
+```bash
+security export -k ~/Library/Keychains/login.keychain-db \
+  -t identities -f pkcs12 -o FinderJumpDev.p12
+base64 -i FinderJumpDev.p12 | pbcopy   # for the GitHub secret
+```
+
+`security export` asks for an export password interactively. Do not commit the
+`.p12` or its password.
 
 ## Follow Finder automatically
 
