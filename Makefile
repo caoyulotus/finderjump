@@ -7,6 +7,8 @@ SWIFT_BUILD := swift build -c $(CONFIG) $(ARCH_FLAGS)
 BUILD_DIR   := .build
 APP_DIR     := $(BUILD_DIR)/$(APP_NAME).app
 CONTENTS    := $(APP_DIR)/Contents
+DIST_DIR    := dist
+STAGING_DIR := $(BUILD_DIR)/dmg-staging
 
 # Version comes from the latest git tag (v1.2.3 → 1.2.3) so releases and the
 # bundle can never disagree. Info.plist in Resources/ keeps a placeholder; the
@@ -26,7 +28,9 @@ DEV_IDENTITY := FinderJump Dev
 CODESIGN_ID  := $(shell security find-identity -p codesigning 2>/dev/null \
                   | grep -q "$(DEV_IDENTITY)" && echo "$(DEV_IDENTITY)" || echo "-")
 
-.PHONY: all build bundle sign run stop logs version clean reset-tcc
+DMG := $(DIST_DIR)/$(APP_NAME)-$(VERSION).dmg
+
+.PHONY: all build bundle sign run stop logs version dmg clean reset-tcc
 
 all: sign
 
@@ -51,6 +55,21 @@ bundle: build
 sign: bundle
 	@codesign --force --sign "$(CODESIGN_ID)" --identifier "$(BUNDLE_ID)" "$(APP_DIR)"
 	@codesign --verify --verbose=2 "$(APP_DIR)"
+
+# A drag-to-Applications disk image. `ditto` rather than `cp -R`, because it is
+# the only copy that reliably preserves the extended attributes a code signature
+# lives in — a cp'd bundle can arrive with a broken signature.
+dmg: sign
+	@rm -rf "$(STAGING_DIR)" "$(DMG)"
+	@mkdir -p "$(STAGING_DIR)" "$(DIST_DIR)"
+	@ditto "$(APP_DIR)" "$(STAGING_DIR)/$(APP_NAME).app"
+	@ln -s /Applications "$(STAGING_DIR)/Applications"
+	@hdiutil create -volname "$(APP_NAME) $(VERSION)" -srcfolder "$(STAGING_DIR)" \
+		-ov -format UDZO -quiet "$(DMG)"
+	@rm -rf "$(STAGING_DIR)"
+	@echo "dmg → $(DMG)"
+	@codesign --verify --verbose=1 "$(APP_DIR)" 2>&1 | sed 's/^/  /'
+	@shasum -a 256 "$(DMG)"
 
 run: stop sign
 	open "$(APP_DIR)"
