@@ -14,7 +14,7 @@ final class OnboardingWindowController: NSWindowController {
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
-        window.title = "FinderJump Setup"
+        window.title = "FinderJump 设置"
         window.isReleasedWhenClosed = false
         window.center()
         self.init(window: window)
@@ -45,37 +45,37 @@ final class OnboardingWindowController: NSWindowController {
             stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 22)
         ])
 
-        let title = NSTextField(labelWithString: "FinderJump needs two permissions")
+        let title = NSTextField(labelWithString: "FinderJump 需要两项权限")
         title.font = .systemFont(ofSize: 17, weight: .semibold)
         stack.addArrangedSubview(title)
 
         let intro = wrappingLabel(
-            "Press the hotkey while an Open or Save dialog is frontmost and it jumps "
-            + "to the folder your front Finder window is showing. Two separate macOS "
-            + "permissions are involved, and macOS asks for them one at a time."
+            "在「打开」或「保存」对话框中，按快捷键或点「跳转」，"
+            + "即可前往 Finder 当前目录。"
+            + "macOS 会分别请求以下两项权限。"
         )
         stack.addArrangedSubview(intro)
 
         stack.addArrangedSubview(separator())
 
-        stack.addArrangedSubview(sectionTitle("1.  Accessibility"))
+        stack.addArrangedSubview(sectionTitle("1. 辅助功能"))
         stack.addArrangedSubview(wrappingLabel(
-            "Lets FinderJump see that the frontmost window is a file dialog, and type "
-            + "the folder path into it. Without this the hotkey does nothing."
+            "允许 FinderJump 识别当前的文件对话框，"
+            + "并将目录路径输入其中。"
         ))
         stack.addArrangedSubview(row(status: accessibilityStatus,
-                                     buttonTitle: "Open Accessibility Settings…",
+                                     buttonTitle: "打开辅助功能设置…",
                                      action: #selector(openAccessibility)))
 
         stack.addArrangedSubview(separator())
 
-        stack.addArrangedSubview(sectionTitle("2.  Automation → Finder"))
+        stack.addArrangedSubview(sectionTitle("2. 自动化 → Finder"))
         stack.addArrangedSubview(wrappingLabel(
-            "Lets FinderJump ask Finder which folder its front window is showing. "
-            + "macOS prompts for this the first time you use the hotkey."
+            "允许 FinderJump 读取 Finder 当前窗口的文件夹。"
+            + "首次按快捷键或点击「授权」时，macOS 会询问是否允许。"
         ))
         stack.addArrangedSubview(row(status: automationStatus,
-                                     buttonTitle: "Open Automation Settings…",
+                                     buttonTitle: "打开自动化设置…",
                                      action: #selector(openAutomation)))
 
         stack.addArrangedSubview(separator())
@@ -83,7 +83,7 @@ final class OnboardingWindowController: NSWindowController {
         summaryLabel.font = .systemFont(ofSize: 12, weight: .medium)
         stack.addArrangedSubview(summaryLabel)
 
-        let done = NSButton(title: "Done", target: self, action: #selector(closeWindow))
+        let done = NSButton(title: "完成", target: self, action: #selector(closeWindow))
         done.keyEquivalent = "\r"
         done.bezelStyle = .rounded
         done.translatesAutoresizingMaskIntoConstraints = false
@@ -143,10 +143,10 @@ final class OnboardingWindowController: NSWindowController {
         apply(automation, to: automationStatus)
 
         if accessibility == .granted && (automation == .granted || automation == .targetNotRunning) {
-            summaryLabel.stringValue = "All set — FinderJump is ready."
+            summaryLabel.stringValue = "设置完成，可以使用 FinderJump。"
             summaryLabel.textColor = .systemGreen
         } else {
-            summaryLabel.stringValue = "Still waiting on the items marked above."
+            summaryLabel.stringValue = "请完成上方标出的授权。"
             summaryLabel.textColor = .secondaryLabelColor
         }
     }
@@ -154,16 +154,16 @@ final class OnboardingWindowController: NSWindowController {
     private func apply(_ state: PermissionState, to label: NSTextField) {
         switch state {
         case .granted:
-            label.stringValue = "●  Granted"
+            label.stringValue = "● 已授权"
             label.textColor = .systemGreen
         case .denied:
-            label.stringValue = "●  Not granted"
+            label.stringValue = "● 未授权"
             label.textColor = .systemRed
         case .undetermined:
-            label.stringValue = "●  Not asked yet"
+            label.stringValue = "● 尚未请求授权"
             label.textColor = .systemOrange
         case .targetNotRunning:
-            label.stringValue = "●  Finder isn't running"
+            label.stringValue = "● Finder 未运行"
             label.textColor = .secondaryLabelColor
         }
     }

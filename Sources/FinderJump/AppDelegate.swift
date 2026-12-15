@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenuController?
     private let hotKeyManager = HotKeyManager()
     private let autoFollow = AutoFollowMonitor()
+    private let folderPanel = FolderJumpPanel()
 
     private lazy var onboarding = OnboardingWindowController()
     private lazy var recorder = HotKeyRecorderWindowController()
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.onMenuWillOpen = { [weak self] in self?.refreshStatus() }
         menu.onChangeHotKey = { [weak self] in self?.presentRecorder() }
         menu.onShowSetupGuide = { [weak self] in self?.onboarding.present() }
+        menu.onFolderPanelChanged = { [weak self] in self?.syncFolderPanel() }
         menu.onAutoFollowChanged = { [weak self] in self?.syncAutoFollow() }
         menu.onHideIcon = { Log.info("Running with no menu bar icon") }
         menu.setIconVisible(!Settings.hideMenuBarIcon)
@@ -30,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.followFinder(to: path, pid: pid)
         }
         syncAutoFollow()
+        syncFolderPanel()
 
         hotKeyManager.onPress = { [weak self] in self?.handleHotKey() }
         hotKeyManager.register()
@@ -45,6 +48,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                selector: #selector(applicationRegainedFocus),
                                                name: NSApplication.didBecomeActiveNotification,
                                                object: nil)
+    }
+
+    private func syncFolderPanel() {
+        if Settings.folderPanelEnabled {
+            folderPanel.start()
+            Log.info("Folder panel enabled")
+        } else {
+            folderPanel.stop()
+            Log.info("Folder panel disabled")
+        }
     }
 
     // MARK: - Auto-follow
@@ -79,12 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard Settings.hideMenuBarIcon else { return true }
 
         let alert = NSAlert()
-        alert.messageText = "FinderJump is already running"
-        alert.informativeText = "The menu bar icon is hidden. The hotkey "
-            + "(\(hotKeyManager.binding.displayString)) is still active."
-        alert.addButton(withTitle: "Show Menu Bar Icon")
-        alert.addButton(withTitle: "Keep Hidden")
-        alert.addButton(withTitle: "Quit FinderJump")
+        alert.messageText = "FinderJump 已在运行"
+        alert.informativeText = "菜单栏图标已隐藏。快捷键"
+            + "（\(hotKeyManager.binding.displayString)）仍可使用。"
+        alert.addButton(withTitle: "显示菜单栏图标")
+        alert.addButton(withTitle: "继续隐藏")
+        alert.addButton(withTitle: "退出 FinderJump")
 
         NSApp.activate(ignoringOtherApps: true)
         switch alert.runModal() {
@@ -145,9 +158,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showHotKeyTakenAlert(_ binding: HotKeyBinding) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "\(binding.displayString) is not available"
-        alert.informativeText = "Another application has already registered that shortcut. "
-            + "FinderJump kept \(hotKeyManager.binding.displayString)."
+        alert.messageText = "无法使用 \(binding.displayString)"
+        alert.informativeText = "该快捷键已被其他应用占用。"
+            + "仍使用原快捷键 \(hotKeyManager.binding.displayString)。"
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }
@@ -161,17 +174,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let text: String
         switch (accessibility, automation) {
         case (.granted, .granted):
-            text = "Ready"
+            text = "就绪"
         case (.granted, .targetNotRunning):
-            text = "Ready (Finder not running)"
+            text = "就绪 (Finder not running)"
         case (.denied, _), (.undetermined, _):
-            text = "Needs Accessibility permission"
+            text = "需要辅助功能权限"
         case (_, .denied):
-            text = "Needs Automation permission"
+            text = "需要自动化权限"
         case (_, .undetermined):
-            text = "Automation not granted yet"
+            text = "尚未授予自动化权限"
         default:
-            text = "Ready"
+            text = "就绪"
         }
 
         statusMenu?.setStatus(text)

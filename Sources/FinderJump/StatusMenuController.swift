@@ -4,15 +4,17 @@ import AppKit
 final class StatusMenuController: NSObject, NSMenuDelegate {
 
     private let statusItem: NSStatusItem
-    private let statusLine = NSMenuItem(title: "Ready", action: nil, keyEquivalent: "")
-    private let hotKeyLine = NSMenuItem(title: "Hotkey: —", action: nil, keyEquivalent: "")
-    private let launchAtLoginItem = NSMenuItem(title: "Launch at Login", action: nil, keyEquivalent: "")
-    private let autoFollowItem = NSMenuItem(title: "Follow Finder Automatically", action: nil, keyEquivalent: "")
+    private let statusLine = NSMenuItem(title: "就绪", action: nil, keyEquivalent: "")
+    private let hotKeyLine = NSMenuItem(title: "快捷键：—", action: nil, keyEquivalent: "")
+    private let launchAtLoginItem = NSMenuItem(title: "登录时启动", action: nil, keyEquivalent: "")
+    private let folderPanelItem = NSMenuItem(title: "显示跳转浮窗", action: nil, keyEquivalent: "")
+    private let autoFollowItem = NSMenuItem(title: "自动跟随 Finder", action: nil, keyEquivalent: "")
 
     /// Called just before the menu is shown, so nothing on it is ever stale.
     var onMenuWillOpen: (() -> Void)?
     var onChangeHotKey: (() -> Void)?
     var onShowSetupGuide: (() -> Void)?
+    var onFolderPanelChanged: (() -> Void)?
     var onAutoFollowChanged: (() -> Void)?
     var onHideIcon: (() -> Void)?
 
@@ -48,31 +50,35 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         hotKeyLine.isEnabled = false
         menu.addItem(hotKeyLine)
 
-        menu.addItem(item(title: "Change Hotkey…", action: #selector(changeHotKey)))
+        menu.addItem(item(title: "更改快捷键…", action: #selector(changeHotKey)))
 
         menu.addItem(.separator())
 
+        folderPanelItem.target = self
+        folderPanelItem.action = #selector(toggleFolderPanel)
+        menu.addItem(folderPanelItem)
+
         autoFollowItem.target = self
         autoFollowItem.action = #selector(toggleAutoFollow)
-        autoFollowItem.toolTip = "When you change folders in Finder and return to an open dialog, "
-            + "the dialog follows — no need to press the hotkey again."
+        autoFollowItem.toolTip = "在 Finder 切换目录后返回文件对话框，"
+            + "对话框会自动跳转到新目录。"
         menu.addItem(autoFollowItem)
 
         launchAtLoginItem.target = self
         launchAtLoginItem.action = #selector(toggleLaunchAtLogin)
         menu.addItem(launchAtLoginItem)
 
-        menu.addItem(item(title: "Hide Menu Bar Icon", action: #selector(hideIcon)))
+        menu.addItem(item(title: "隐藏菜单栏图标", action: #selector(hideIcon)))
 
         menu.addItem(.separator())
 
-        menu.addItem(item(title: "Setup Guide…", action: #selector(showSetupGuide)))
-        menu.addItem(item(title: "Open Accessibility Settings…", action: #selector(openAccessibilitySettings)))
-        menu.addItem(item(title: "Open Automation Settings…", action: #selector(openAutomationSettings)))
+        menu.addItem(item(title: "设置指南…", action: #selector(showSetupGuide)))
+        menu.addItem(item(title: "打开辅助功能设置…", action: #selector(openAccessibilitySettings)))
+        menu.addItem(item(title: "打开自动化设置…", action: #selector(openAutomationSettings)))
 
         menu.addItem(.separator())
 
-        let quit = NSMenuItem(title: "Quit FinderJump",
+        let quit = NSMenuItem(title: "退出 FinderJump",
                               action: #selector(quit),
                               keyEquivalent: "q")
         quit.target = self
@@ -94,10 +100,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     func setHotKeyDisplay(_ text: String) {
-        hotKeyLine.title = "Hotkey: \(text)"
+        hotKeyLine.title = "快捷键：\(text)"
     }
 
     private func refreshToggles() {
+        folderPanelItem.state = Settings.folderPanelEnabled ? .on : .off
         launchAtLoginItem.state = LaunchAtLogin.isEnabled ? .on : .off
         autoFollowItem.state = Settings.autoFollowEnabled ? .on : .off
     }
@@ -123,6 +130,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         onShowSetupGuide?()
     }
 
+    @objc private func toggleFolderPanel() {
+        Settings.folderPanelEnabled.toggle()
+        refreshToggles()
+        onFolderPanelChanged?()
+    }
+
     @objc private func toggleAutoFollow() {
         Settings.autoFollowEnabled.toggle()
         refreshToggles()
@@ -131,16 +144,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func hideIcon() {
         let alert = NSAlert()
-        alert.messageText = "Hide the menu bar icon?"
+        alert.messageText = "隐藏菜单栏图标？"
         alert.informativeText = """
-            FinderJump keeps running and the hotkey keeps working — there just \
-            won't be anything to click.
-
-            To get the icon back, open FinderJump.app again and choose \
-            "Show Menu Bar Icon".
+            隐藏后 FinderJump 会继续运行，快捷键仍可使用。重新打开 FinderJump 并选择「显示菜单栏图标」即可恢复。
             """
-        alert.addButton(withTitle: "Hide Icon")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "隐藏图标")
+        alert.addButton(withTitle: "取消")
 
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -156,7 +165,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if let error = LaunchAtLogin.setEnabled(shouldEnable) {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Could not \(shouldEnable ? "enable" : "disable") Launch at Login"
+            alert.messageText = "无法\(shouldEnable ? "开启" : "关闭")登录时启动"
             alert.informativeText = error
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()

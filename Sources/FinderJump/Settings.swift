@@ -1,12 +1,18 @@
 import Foundation
 
-/// User-visible preferences. Both default to off, so nothing about the app's
-/// behaviour changes until it is asked for.
+/// User-visible preferences.
 enum Settings {
 
     private enum Key {
+        static let folderPanel = "folderPanelEnabled"
         static let autoFollow = "autoFollowEnabled"
         static let hideMenuBarIcon = "hideMenuBarIcon"
+    }
+
+    /// Existing installations continue to show the panel until it is turned off.
+    static var folderPanelEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: Key.folderPanel) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Key.folderPanel) }
     }
 
     /// Re-navigate an open dialog when you change folders in Finder and come

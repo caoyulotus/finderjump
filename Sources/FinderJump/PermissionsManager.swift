@@ -86,15 +86,14 @@ enum PermissionsManager {
     static func showAutomationDeniedAlert() {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "FinderJump needs permission to control Finder"
+        alert.messageText = "FinderJump 需要控制 Finder 的权限"
         alert.informativeText = """
-            FinderJump asks Finder which folder its front window is showing. \
-            macOS is currently blocking that.
+            FinderJump 需要读取 Finder 当前窗口显示的文件夹。
 
-            Open Privacy & Security → Automation, find FinderJump, and turn on Finder.
+            请在「隐私与安全性 → 自动化」下，为 FinderJump 启用 Finder。
             """
-        alert.addButton(withTitle: "Open Automation Settings…")
-        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "打开自动化设置…")
+        alert.addButton(withTitle: "稍后")
 
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn {
@@ -105,15 +104,14 @@ enum PermissionsManager {
     static func showAccessibilityDeniedAlert() {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "FinderJump needs Accessibility access"
+        alert.messageText = "FinderJump 需要辅助功能权限"
         alert.informativeText = """
-            FinderJump reads the frontmost window to find an open or save dialog, \
-            and types into it. That requires Accessibility access.
+            FinderJump 需要识别当前的文件对话框，并将目录路径输入其中。
 
-            Open Privacy & Security → Accessibility and turn on FinderJump.
+            请在「隐私与安全性 → 辅助功能」中启用 FinderJump。
             """
-        alert.addButton(withTitle: "Open Accessibility Settings…")
-        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "打开辅助功能设置…")
+        alert.addButton(withTitle: "稍后")
 
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn {

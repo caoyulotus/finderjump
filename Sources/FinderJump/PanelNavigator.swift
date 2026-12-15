@@ -34,7 +34,7 @@ enum PanelNavigator {
 
     // MARK: - Timing
 
-    private static let pollInterval: TimeInterval = 0.02
+    private static let pollInterval: TimeInterval = 0.008
     private static let sheetAppearTimeout: TimeInterval = 2.0
     private static let sheetDismissTimeout: TimeInterval = 1.0
     private static let axMessagingTimeout: Float = 1.0
@@ -54,8 +54,9 @@ enum PanelNavigator {
         return focusedFileDialog(in: app) != nil
     }
 
-    static func navigate(to path: String) -> NavigationOutcome {
-        guard let dialog = focusedFileDialog() else {
+    static func navigate(to path: String, expectedWindow: AXUIElement? = nil) -> NavigationOutcome {
+        guard let dialog = focusedFileDialog(),
+              expectedWindow.map({ CFEqual($0, dialog.window) }) ?? true else {
             return .noFileDialog
         }
         Log.info("File dialog detected: \(dialog.identifier) in \(dialog.appName)")
@@ -64,27 +65,54 @@ enum PanelNavigator {
         // would pick that modifier up.
         KeySynth.waitForModifiersToClear()
 
-        // Hidden switch so the fallback can actually be exercised — Strategy A
-        // succeeds in every app tested, which would otherwise leave B dead code:
-        //   defaults write com.trakw.finderjump forceStrategyB -bool true
+        // Both strategies use the same system sheet. Reuse it for the
+        // fallback so the dialog does not animate closed and open again.
+        KeySynth.post(keyCode: CGKeyCode(kVK_ANSI_G), flags: [.maskCommand, .maskShift])
+        guard let sheet = waitForGoToSheet(in: dialog.appElement) else {
+            return .failed("Go to Folder sheet did not open")
+        }
+
         let forceB = UserDefaults.standard.bool(forKey: "forceStrategyB")
-        if forceB {
-            Log.info("forceStrategyB is set — skipping Strategy A")
-        } else if strategyA(dialog: dialog, path: path) {
+        if !forceB, strategyA(sheet: sheet, dialog: dialog, path: path) {
             return .navigated(strategy: "A (direct AXValue)")
-        } else {
-            Log.info("Strategy A did not complete — falling back to the pasteboard")
         }
 
         if strategyB(dialog: dialog, path: path) {
             return .navigated(strategy: "B (pasteboard)")
+        }
+        // Only dismiss our sheet if the original app still has it focused.
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == dialog.pid,
+           goToSheet(in: dialog.appElement) != nil {
+            KeySynth.post(keyCode: CGKeyCode(kVK_Escape))
         }
         return .failed("both strategies failed")
     }
 
     // MARK: - Detection
 
+    static func frontmostDialogGeometry() -> (window: AXUIElement, frame: CGRect)? {
+        guard let window = focusedFileDialog()?.window,
+              let position = value(window, kAXPositionAttribute),
+              CFGetTypeID(position as CFTypeRef) == AXValueGetTypeID(),
+              let size = value(window, kAXSizeAttribute),
+              CFGetTypeID(size as CFTypeRef) == AXValueGetTypeID(),
+              let primaryScreen = NSScreen.screens.first else { return nil }
+
+        var origin = CGPoint.zero
+        var dimensions = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &dimensions),
+              dimensions.width > 0, dimensions.height > 0 else { return nil }
+
+        // Accessibility measures Y down from the primary display's top edge.
+        let frame = CGRect(x: origin.x, y: primaryScreen.frame.maxY - origin.y - dimensions.height,
+                           width: dimensions.width, height: dimensions.height)
+        return (window, frame)
+    }
+
     private struct FileDialog {
+        let window: AXUIElement
+        let pid: pid_t
         let appName: String
         let appElement: AXUIElement
         let identifier: String
@@ -106,24 +134,20 @@ enum PanelNavigator {
             return nil
         }
 
-        return FileDialog(appName: app.localizedName ?? "?",
+        return FileDialog(window: focused,
+                          pid: app.processIdentifier,
+                          appName: app.localizedName ?? "?",
                           appElement: appElement,
                           identifier: identifier)
     }
 
     // MARK: - Strategy A — set the text field directly
 
-    private static func strategyA(dialog: FileDialog, path: String) -> Bool {
-        KeySynth.post(keyCode: CGKeyCode(kVK_ANSI_G), flags: [.maskCommand, .maskShift])
-
-        guard let sheet = waitForGoToSheet(in: dialog.appElement) else {
-            Log.error("Strategy A: \(goToSheetIdentifier) never appeared")
-            return false
-        }
-
-        guard let field = child(of: sheet, withIdentifier: pathFieldIdentifier) else {
+    private static func strategyA(sheet: AXUIElement, dialog: FileDialog, path: String) -> Bool {
+        guard let field = poll(timeout: 0.08, {
+            child(of: sheet, withIdentifier: pathFieldIdentifier)
+        }) else {
             Log.error("Strategy A: \(pathFieldIdentifier) not found in the sheet")
-            dismissSheet()
             return false
         }
 
@@ -134,11 +158,9 @@ enum PanelNavigator {
                                                   path as CFTypeRef)
         guard status == .success else {
             Log.error("Strategy A: setting AXValue failed (AXError \(status.rawValue))")
-            dismissSheet()
             return false
         }
 
-        Thread.sleep(forTimeInterval: 0.03)
         KeySynth.post(keyCode: CGKeyCode(kVK_Return))
 
         guard waitForGoToSheetToClose(in: dialog.appElement) else {
@@ -151,36 +173,31 @@ enum PanelNavigator {
     // MARK: - Strategy B — pasteboard round trip
 
     private static func strategyB(dialog: FileDialog, path: String) -> Bool {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == dialog.pid,
+              goToSheet(in: dialog.appElement) != nil else { return false }
         let pasteboard = NSPasteboard.general
         let saved = snapshotPasteboard(pasteboard)
 
         pasteboard.clearContents()
         pasteboard.setString(path, forType: .string)
 
-        var succeeded = false
+        let jumpChangeCount = pasteboard.changeCount
         defer {
             // Give the paste time to land before handing the pasteboard back.
             DispatchQueue.main.asyncAfter(deadline: .now() + pasteboardRestoreDelay) {
+                guard pasteboard.changeCount == jumpChangeCount else { return }
                 restorePasteboard(saved, to: pasteboard)
             }
-        }
-
-        KeySynth.post(keyCode: CGKeyCode(kVK_ANSI_G), flags: [.maskCommand, .maskShift])
-
-        guard waitForGoToSheet(in: dialog.appElement) != nil else {
-            Log.error("Strategy B: \(goToSheetIdentifier) never appeared")
-            return false
         }
 
         // Select first — the field holds the previous path, and paste alone
         // would only replace whatever happens to be selected.
         KeySynth.post(keyCode: CGKeyCode(kVK_ANSI_A), flags: [.maskCommand])
-        Thread.sleep(forTimeInterval: 0.03)
         KeySynth.post(keyCode: CGKeyCode(kVK_ANSI_V), flags: [.maskCommand])
         Thread.sleep(forTimeInterval: 0.08)
         KeySynth.post(keyCode: CGKeyCode(kVK_Return))
 
-        succeeded = waitForGoToSheetToClose(in: dialog.appElement)
+        let succeeded = waitForGoToSheetToClose(in: dialog.appElement)
         if !succeeded {
             Log.error("Strategy B: sheet stayed open after Return")
         }
@@ -212,14 +229,14 @@ enum PanelNavigator {
 
     // MARK: - Waiting (polled, never a fixed sleep)
 
+    private static func goToSheet(in appElement: AXUIElement) -> AXUIElement? {
+        guard let focused = element(appElement, kAXFocusedWindowAttribute),
+              string(focused, kAXIdentifierAttribute) == goToSheetIdentifier else { return nil }
+        return focused
+    }
+
     private static func waitForGoToSheet(in appElement: AXUIElement) -> AXUIElement? {
-        poll(timeout: sheetAppearTimeout) {
-            guard let focused = element(appElement, kAXFocusedWindowAttribute),
-                  string(focused, kAXIdentifierAttribute) == goToSheetIdentifier else {
-                return nil
-            }
-            return focused
-        }
+        poll(timeout: sheetAppearTimeout) { goToSheet(in: appElement) }
     }
 
     private static func waitForGoToSheetToClose(in appElement: AXUIElement) -> Bool {
@@ -237,10 +254,6 @@ enum PanelNavigator {
             Thread.sleep(forTimeInterval: pollInterval)
         } while Date() < deadline
         return nil
-    }
-
-    private static func dismissSheet() {
-        KeySynth.post(keyCode: CGKeyCode(kVK_Escape))
     }
 
     // MARK: - AX accessors

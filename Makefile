@@ -30,7 +30,7 @@ CODESIGN_ID  := $(shell security find-identity -p codesigning 2>/dev/null \
 
 DMG := $(DIST_DIR)/$(APP_NAME)-$(VERSION).dmg
 
-.PHONY: all build bundle sign run stop logs version dmg preflight release clean reset-tcc
+.PHONY: all build bundle sign run stop logs version dmg dmg-split preflight release clean reset-tcc
 
 all: sign
 
@@ -45,6 +45,7 @@ bundle: build
 	rm -rf "$(APP_DIR)"; \
 	mkdir -p "$(CONTENTS)/MacOS" "$(CONTENTS)/Resources"; \
 	cp "$$BIN_DIR/$(APP_NAME)" "$(CONTENTS)/MacOS/$(APP_NAME)"; \
+	cp Resources/FinderJump.icns LICENSE "$(CONTENTS)/Resources/"; \
 	cp Resources/Info.plist "$(CONTENTS)/Info.plist"; \
 	/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(VERSION)" "$(CONTENTS)/Info.plist"; \
 	/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" "$(CONTENTS)/Info.plist"; \
@@ -70,6 +71,10 @@ dmg: sign
 	@echo "dmg → $(DMG)"
 	@codesign --verify --verbose=1 "$(APP_DIR)" 2>&1 | sed 's/^/  /'
 	@shasum -a 256 "$(DMG)"
+
+# Ship two architecture-specific installers from the same universal build.
+dmg-split: sign
+	@sh scripts/package-dmgs.sh "$(APP_DIR)" "$(DIST_DIR)" "$(VERSION)" "$(CODESIGN_ID)"
 
 # Repository-state checks. Run before building so a bad release fails in a
 # second rather than after a full universal build.

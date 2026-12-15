@@ -14,6 +14,8 @@
 	<string>FinderJump</string>
 	<key>CFBundleDisplayName</key>
 	<string>FinderJump</string>
+	<key>CFBundleIconFile</key>
+	<string>FinderJump.icns</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<!-- Placeholders: `make bundle` stamps these from the latest git tag. -->
@@ -26,7 +28,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>FinderJump asks Finder for the folder shown in its frontmost window so it can navigate the file dialog you have open.</string>
+	<string>FinderJump 需要读取 Finder 当前窗口显示的文件夹，以便将打开或保存对话框切换到该目录。</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>FinderJump</string>
 </dict>

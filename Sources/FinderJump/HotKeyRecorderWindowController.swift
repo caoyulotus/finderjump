@@ -22,7 +22,7 @@ final class HotKeyRecorderWindowController: NSWindowController {
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
-        window.title = "Change Hotkey"
+        window.title = "更改快捷键"
         window.isReleasedWhenClosed = false
         window.center()
         self.init(window: window)
@@ -32,13 +32,13 @@ final class HotKeyRecorderWindowController: NSWindowController {
     private func buildContent() {
         guard let contentView = window?.contentView else { return }
 
-        promptLabel.stringValue = "Press the new shortcut…"
+        promptLabel.stringValue = "请按下新的快捷键…"
         promptLabel.font = .systemFont(ofSize: 22, weight: .medium)
         promptLabel.alignment = .center
         promptLabel.frame = NSRect(x: 20, y: 78, width: 340, height: 34)
         contentView.addSubview(promptLabel)
 
-        hintLabel.stringValue = "Must include ⌃, ⌥ or ⌘.  Press ⎋ to cancel."
+        hintLabel.stringValue = "请包含 ⌃、⌥ 或 ⌘。按 ⎋ 取消。"
         hintLabel.font = .systemFont(ofSize: 11)
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.alignment = .center
@@ -81,7 +81,7 @@ final class HotKeyRecorderWindowController: NSWindowController {
 
         guard carbonModifiers & requiresOneOf != 0 else {
             // Shift alone would shadow ordinary typing everywhere.
-            promptLabel.stringValue = "Needs ⌃, ⌥ or ⌘"
+            promptLabel.stringValue = "请包含 ⌃、⌥ 或 ⌘"
             promptLabel.textColor = .systemRed
             return true
         }
@@ -111,7 +111,7 @@ final class HotKeyRecorderWindowController: NSWindowController {
 extension HotKeyRecorderWindowController: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         stopMonitoring()
-        promptLabel.stringValue = "Press the new shortcut…"
+        promptLabel.stringValue = "请按下新的快捷键…"
         promptLabel.textColor = .labelColor
         onRecordingEnded?()
     }
