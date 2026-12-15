@@ -7,6 +7,7 @@ SWIFT_BUILD := swift build -c $(CONFIG) $(ARCH_FLAGS)
 BUILD_DIR   := .build
 APP_DIR     := $(BUILD_DIR)/$(APP_NAME).app
 CONTENTS    := $(APP_DIR)/Contents
+ICON_CATALOG ?=
 DIST_DIR    := dist
 STAGING_DIR := $(BUILD_DIR)/dmg-staging
 
@@ -47,6 +48,10 @@ bundle: build
 	cp "$$BIN_DIR/$(APP_NAME)" "$(CONTENTS)/MacOS/$(APP_NAME)"; \
 	cp Resources/FinderJump.icns LICENSE "$(CONTENTS)/Resources/"; \
 	cp Resources/Info.plist "$(CONTENTS)/Info.plist"; \
+	if [ -n "$(ICON_CATALOG)" ]; then \
+	  cp "$(ICON_CATALOG)" "$(CONTENTS)/Resources/Assets.car" && \
+	  /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string FinderJump" "$(CONTENTS)/Info.plist" || exit 1; \
+	fi; \
 	/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(VERSION)" "$(CONTENTS)/Info.plist"; \
 	/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" "$(CONTENTS)/Info.plist"; \
 	printf 'APPL????' > "$(CONTENTS)/PkgInfo"; \

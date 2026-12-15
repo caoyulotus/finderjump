@@ -1,8 +1,13 @@
-name: Verify macOS app icon
+name: Build FinderJump DMGs
 
 on:
   push:
     branches: [codex/icon-composer-verification]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: FinderJump version without the v prefix
+        required: true
 
 permissions:
   contents: read
@@ -31,25 +36,22 @@ jobs:
           test -s "$RUNNER_TEMP/icon-output/Assets.car"
           /usr/bin/assetutil --info "$RUNNER_TEMP/icon-output/Assets.car" > "$RUNNER_TEMP/icon-catalog.json"
           grep -F FinderJump "$RUNNER_TEMP/icon-catalog.json"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$RUNNER_TEMP/icon-info.plist"
-      - name: Build and sign test app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$RUNNER_TEMP/icon-info.plist")" = FinderJump
+      - name: Build and verify both DMGs
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version || '0.2.2' }}
         run: |
           set -euo pipefail
-          make VERSION=0.2.2 ARCH_FLAGS="--arch arm64" bundle
-          app=.build/FinderJump.app
-          cp "$RUNNER_TEMP/icon-output/Assets.car" "$app/Contents/Resources/"
-          icon_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$RUNNER_TEMP/icon-info.plist")
-          /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string $icon_name" "$app/Contents/Info.plist"
-          codesign --force --sign - --identifier com.trakw.finderjump "$app"
-          codesign --verify --strict --verbose=2 "$app"
-          test "$(lipo -archs "$app/Contents/MacOS/FinderJump")" = arm64
-          mkdir -p "$RUNNER_TEMP/artifact"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/artifact/FinderJump-Icon-Test.zip"
-          cp "$RUNNER_TEMP/icon-catalog.json" "$RUNNER_TEMP/artifact/"
-      - uses: actions/upload-artifact@v4
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          make VERSION="$RELEASE_VERSION" CODESIGN_ID=- \
+            ICON_CATALOG="$RUNNER_TEMP/icon-output/Assets.car" dmg-split
+          (cd dist && shasum -a 256 -c "FinderJump-$RELEASE_VERSION-SHA256SUMS.txt")
+      - uses: actions/upload-artifact@v7
         with:
-          name: FinderJump-Icon-Test
-          path: ${{ runner.temp }}/artifact/
+          name: FinderJump-DMGs
+          path: |
+            dist/*.dmg
+            dist/*-SHA256SUMS.txt
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7

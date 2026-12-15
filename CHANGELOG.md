@@ -6,6 +6,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-12-15
+
+- 修复新版 macOS「设备控制和数据访问」列表中 FinderJump 图标被缩小并套上浅色底板的问题。
+- Apple 芯片和 Intel 安装包都包含编译后的 Icon Composer 资源，并为较旧系统保留 `.icns` 图标。菜单栏仍使用原版箭头。
+
 ## [0.2.0] — 2026-12-15
 
 中文分支首个公开发布候选，汇总此前在本机测试的 0.1.x 改动。
