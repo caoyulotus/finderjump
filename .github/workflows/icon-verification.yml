@@ -1,0 +1,55 @@
+name: Verify macOS app icon
+
+on:
+  push:
+    branches: [codex/icon-composer-verification]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compile Icon Composer catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          mkdir -p "$RUNNER_TEMP/icon-output" "$RUNNER_TEMP/Empty.xcassets"
+          printf '{"info":{"author":"xcode","version":1}}\n' > "$RUNNER_TEMP/Empty.xcassets/Contents.json"
+          xcrun actool --compile "$RUNNER_TEMP/icon-output" \
+            --platform macosx --target-device mac --minimum-deployment-target 14.0 \
+            --app-icon FinderJump --output-partial-info-plist "$RUNNER_TEMP/icon-info.plist" \
+            --lightweight-asset-runtime-mode=enabled --notices --warnings --errors \
+            "$RUNNER_TEMP/Empty.xcassets" Resources/FinderJump.icon
+          test -s "$RUNNER_TEMP/icon-output/Assets.car"
+          /usr/bin/assetutil --info "$RUNNER_TEMP/icon-output/Assets.car" > "$RUNNER_TEMP/icon-catalog.json"
+          grep -F FinderJump "$RUNNER_TEMP/icon-catalog.json"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$RUNNER_TEMP/icon-info.plist"
+      - name: Build and sign test app
+        shell: bash
+        run: |
+          set -euo pipefail
+          make VERSION=0.2.2 ARCH_FLAGS="--arch arm64" bundle
+          app=.build/FinderJump.app
+          cp "$RUNNER_TEMP/icon-output/Assets.car" "$app/Contents/Resources/"
+          icon_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$RUNNER_TEMP/icon-info.plist")
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string $icon_name" "$app/Contents/Info.plist"
+          codesign --force --sign - --identifier com.trakw.finderjump "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/FinderJump")" = arm64
+          mkdir -p "$RUNNER_TEMP/artifact"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/artifact/FinderJump-Icon-Test.zip"
+          cp "$RUNNER_TEMP/icon-catalog.json" "$RUNNER_TEMP/artifact/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FinderJump-Icon-Test
+          path: ${{ runner.temp }}/artifact/
+          if-no-files-found: error
+          retention-days: 3
