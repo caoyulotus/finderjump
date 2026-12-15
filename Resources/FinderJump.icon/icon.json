@@ -1,27 +1,16 @@
 {
-  "color-space-for-untagged-svg-colors": "srgb",
   "fill": {
-    "linear-gradient": [
-      "extended-srgb:0.08627,0.14902,0.25490,1.00000",
-      "extended-srgb:0.04314,0.07843,0.14902,1.00000"
-    ],
-    "orientation": {
-      "start": { "x": 0, "y": 0 },
-      "stop": { "x": 0.9, "y": 1 }
-    }
+    "solid": "srgb:0.06275,0.10980,0.18431,1.00000"
   },
   "groups": [
     {
-      "name": "门径",
       "layers": [
         {
-          "blend-mode": "normal",
-          "glass": false,
-          "image-name": "Portal.svg",
-          "name": "箭头和门框"
+          "image-name": "Portal.png",
+          "name": "Portal"
         }
       ]
     }
   ],
-  "supported-platforms": { "squares": "shared" }
+  "supported-platforms": { "squares": ["macOS"] }
 }
