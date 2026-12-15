@@ -2,8 +2,8 @@
   "color-space-for-untagged-svg-colors": "srgb",
   "fill": {
     "linear-gradient": [
-      "srgb:0.08627,0.14902,0.25490,1.00000",
-      "srgb:0.04314,0.07843,0.14902,1.00000"
+      "extended-srgb:0.08627,0.14902,0.25490,1.00000",
+      "extended-srgb:0.04314,0.07843,0.14902,1.00000"
     ],
     "orientation": {
       "start": { "x": 0, "y": 0 },
@@ -23,5 +23,5 @@
       ]
     }
   ],
-  "supported-platforms": { "squares": ["macOS"] }
+  "supported-platforms": { "squares": "shared" }
 }
